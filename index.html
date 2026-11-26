@@ -287,6 +287,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--moss);box-shadow:0 0 
 .authbox>p{color:rgba(255,255,255,.88);margin:0 0 20px}
 .authbox .card{color:var(--ink)}
 
+.evo-list{display:grid;gap:12px}
+.evo{cursor:pointer}
+.evo-sub{margin:8px 0 0;font-size:14px}
+
 /* impressão */
 #printdoc{display:none}
 @media print{
@@ -346,7 +350,7 @@ const SUPABASE_URL = "https://hphqdfupgynomgzzyorl.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_IFZiGY6TDQfAaGPD0xgltA_S6bCOHZg";
 
 /* ---------- utilidades ---------- */
-const T = {patients:'gestor_patients',plans:'gestor_plan_items',budgets:'gestor_budgets',tx:'gestor_transactions',appts:'gestor_appointments',procs:'gestor_procedures',attachments:'gestor_attachments'};
+const T = {patients:'gestor_patients',plans:'gestor_plan_items',budgets:'gestor_budgets',tx:'gestor_transactions',appts:'gestor_appointments',procs:'gestor_procedures',attachments:'gestor_attachments',evolutions:'gestor_evolutions'};
 const BUCKET='clinica-arquivos';
 const LS='gestor_odonto_v1', LSC='gestor_odonto_clinic';
 const $=s=>document.querySelector(s);
@@ -453,7 +457,7 @@ async function removeFromBucket(path){if(!path)return;try{await sb.storage.from(
 
 /* ---------- estado e dados ---------- */
 let sb=null,LOCAL=true,user=null,CLINIC={};
-let S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[]};
+let S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[]};
 const V={screen:'home',pid:null,ptab:'dados',q:'',tool:'carie',dec:false,month:today().slice(0,7),ftype:'todas',agendaDate:today(),aview:'month',bfilter:'todos',period:6,bud:null,bfrom:'list',txType:'entrada'};
 const DEF_PROCS=[['Consulta / avaliação',150],['Profilaxia (limpeza)',180],['Restauração de resina - 1 face',200],['Restauração de resina - 2 faces',280],['Restauração de resina - 3 faces',350],['Tratamento de canal (endodontia)',900],['Extração simples',250],['Extração de siso',500],['Coroa protética',1500],['Implante unitário',3500],['Clareamento dental',900],['Faceta de resina',600],['Raspagem periodontal (por sextante)',150],['Aplicação de flúor',80],['Selante',90],['Instalação de aparelho ortodôntico',1200],['Manutenção ortodôntica',180],['Alinhadores ortodônticos (plano)',8000],['Radiografia periapical',40],['Radiografia panorâmica',120]];
 
@@ -490,7 +494,7 @@ async function del(kind,id){
     if(p&&p.avatar_path)orphanPaths.push(p.avatar_path);
     orphanPaths.push(...S.attachments.filter(a=>a.patient_id===id&&a.path).map(a=>a.path));
     S.plans=S.plans.filter(x=>x.patient_id!==id);S.budgets=S.budgets.filter(x=>x.patient_id!==id);S.appts=S.appts.filter(x=>x.patient_id!==id);S.tx.forEach(x=>{if(x.patient_id===id)x.patient_id=null;});
-    S.attachments=S.attachments.filter(a=>a.patient_id!==id);
+    S.attachments=S.attachments.filter(a=>a.patient_id!==id);S.evolutions=(S.evolutions||[]).filter(e=>e.patient_id!==id);
   }
   if(kind==='budgets')S.tx.forEach(x=>{if(x.budget_id===id)x.budget_id=null;});
   S[kind]=S[kind].filter(x=>x.id!==id);
@@ -569,7 +573,7 @@ async function doAuth(mode){
   }
 }
 async function afterLogin(){loadClinic();await loadRemote();await seedProcsIfEmpty();V.screen='home';render();}
-async function doLogout(){if(!confirm('Sair da conta?'))return;await sb.auth.signOut();user=null;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[]};render();}
+async function doLogout(){if(!confirm('Sair da conta?'))return;await sb.auth.signOut();user=null;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[]};render();}
 
 /* ---------- início ---------- */
 function scrHome(){
@@ -661,8 +665,8 @@ async function delPatient(id){if(!confirm('Excluir o paciente e todo o históric
 
 function scrPatient(){
   const p=S.patients.find(x=>x.id===V.pid);if(!p){V.screen='patients';return scrPatients();}
-  const tabs=[['dados','Dados'],['odonto','Odontograma'],['plano','Plano de tratamento'],['orc','Orçamentos'],['fin','Financeiro'],['anexos','Anexos']];
-  const body={dados:tabDados,odonto:tabOdonto,plano:tabPlano,orc:tabOrc,fin:tabFin,anexos:tabAnexos}[V.ptab](p);
+  const tabs=[['dados','Dados'],['pront','Prontuário'],['odonto','Odontograma'],['plano','Plano de tratamento'],['orc','Orçamentos'],['fin','Financeiro'],['anexos','Anexos']];
+  const body={dados:tabDados,odonto:tabOdonto,plano:tabPlano,orc:tabOrc,fin:tabFin,anexos:tabAnexos,pront:tabProntuario}[V.ptab](p);
   return `<div class="head"><button class="icon" onclick="nav('patients')" aria-label="Voltar">${ic('back',22)}</button><div class="av lg">${avatarInner(p)}</div><div class="sp"><h1 class="sm">${esc(p.name)}</h1><div class="muted">${esc(p.phone||'Sem telefone')}</div></div><button class="icon" onclick="patientForm('${p.id}')" aria-label="Editar">${ic('edit',20)}</button></div>
   <div class="chips">${tabs.map(([k,l])=>`<button class="chip ${V.ptab===k?'on':''}" onclick="V.ptab='${k}';render()">${l}</button>`).join('')}</div>${body}`;
 }
@@ -720,6 +724,49 @@ async function delAttachment(id){
   await del('attachments',id);
   if(a&&a.path&&!LOCAL)await removeFromBucket(a.path);
   closeModal();render();toast('Anexo excluído.');
+}
+
+/* ---------- prontuário: evolução por consulta ---------- */
+function tabProntuario(p){
+  const l=(S.evolutions||[]).filter(e=>e.patient_id===p.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created_at||'').localeCompare(a.created_at||''));
+  return `<div class="row mb"><button class="btn" onclick="evoForm('','${p.id}')">${ic('plus',16)} Nova evolução</button><button class="btn ghost" onclick="printProntuario('${p.id}')">Imprimir prontuário</button></div>
+  ${p.notes?`<div class="card mb"><h3>Anamnese e observações</h3><p class="pre">${esc(p.notes)}</p></div>`:''}
+  ${l.length?`<div class="evo-list">${l.map(evoCard).join('')}</div>`:empty('Nenhuma evolução registrada. Toque em “Nova evolução” a cada consulta.')}`;
+}
+function evoCard(e){
+  return `<div class="card evo" onclick="evoForm('${e.id}','${e.patient_id}')"><div class="row"><b class="sp">${fdate(e.date)}${e.tooth?' · dente '+esc(e.tooth):''}</b>${e.proc?`<span class="tag">${esc(e.proc)}</span>`:''}</div>
+  <p class="pre">${esc(e.description||'')}</p>
+  ${e.prescription?`<p class="evo-sub"><b>Conduta / prescrição:</b> ${esc(e.prescription)}</p>`:''}
+  ${e.next_visit?`<p class="evo-sub"><b>Retorno:</b> ${esc(e.next_visit)}</p>`:''}
+  <small class="muted">${esc(e.author||'')}${e.edited_at?' · editado em '+fdate(e.edited_at):''}</small></div>`;
+}
+function evoForm(id,pid){
+  const e=(S.evolutions||[]).find(x=>x.id===id)||{date:today()};
+  modal(`<h2>${id?'Editar evolução':'Nova evolução'}</h2>
+  <div class="grid2"><div><label class="f">Data</label><input id="f_date" type="date" value="${esc(e.date)}"></div><div><label class="f">Dente / região</label><input id="f_tooth" value="${esc(e.tooth)}" placeholder="Ex.: 16"></div></div>
+  <label class="f">Procedimento realizado</label><input id="f_proc" list="dl_procs" value="${esc(e.proc)}" autocomplete="off">${procList()}
+  <label class="f">Evolução / descrição do atendimento</label><textarea id="f_description" rows="5">${esc(e.description)}</textarea>
+  <label class="f">Conduta, medicação ou orientações</label><textarea id="f_prescription" rows="2">${esc(e.prescription)}</textarea>
+  <label class="f">Retorno / próximos passos</label><input id="f_next_visit" value="${esc(e.next_visit)}">
+  <div class="actions"><button class="btn line" onclick="closeModal()">Cancelar</button><button class="btn" onclick="saveEvo('${id||''}','${pid}')">Salvar evolução</button></div>`);
+}
+async function saveEvo(id,pid){
+  const description=val('description').trim();
+  if(!description)return toast('Descreva a evolução do atendimento.',true);
+  const old=(S.evolutions||[]).find(x=>x.id===id)||{};
+  const author=old.author||[CLINIC.dentist,CLINIC.cro?'CRO '+CLINIC.cro:''].filter(Boolean).join(' · ');
+  await save('evolutions',{...old,id:id||undefined,patient_id:pid,date:val('date')||today(),tooth:val('tooth').trim(),proc:val('proc').trim(),description,prescription:val('prescription').trim(),next_visit:val('next_visit').trim(),author,edited_at:id?new Date().toISOString():null});
+  closeModal();render();toast('Evolução salva.');
+}
+function printProntuario(pid){
+  const p=S.patients.find(x=>x.id===pid);if(!p)return;
+  const l=(S.evolutions||[]).filter(e=>e.patient_id===pid).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+  $('#printdoc').innerHTML=`<h1>${esc(CLINIC.name||'Clínica odontológica')}</h1><p>${esc([CLINIC.dentist,CLINIC.cro?'CRO '+CLINIC.cro:'',CLINIC.phone].filter(Boolean).join(' · '))}</p>
+  <h2 style="margin-top:18px">Prontuário — ${esc(p.name)}</h2><p>${p.birth?'Nascimento: '+fdate(p.birth)+' · ':''}${p.phone?'Telefone: '+esc(p.phone):''}</p>
+  ${p.notes?`<p><b>Anamnese e observações:</b><br>${esc(p.notes).replace(/\n/g,'<br>')}</p>`:''}
+  ${l.map(e=>`<div style="margin:14px 0;padding-top:8px;border-top:1px solid #999"><b>${fdate(e.date)}${e.tooth?' · dente '+esc(e.tooth):''}${e.proc?' · '+esc(e.proc):''}</b><br>${esc(e.description||'').replace(/\n/g,'<br>')}${e.prescription?`<br><i>Conduta:</i> ${esc(e.prescription)}`:''}${e.next_visit?`<br><i>Retorno:</i> ${esc(e.next_visit)}`:''}<br><small>${esc(e.author||'')}</small></div>`).join('')}
+  <div class="sign"><div>Paciente</div><div>${esc(CLINIC.dentist||'Responsável técnico')}</div></div>`;
+  window.print();
 }
 
 /* ---------- odontograma ---------- */
@@ -1180,10 +1227,10 @@ async function saveProc(id){
 }
 function importBackup(inp){
   const f=inp.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);if(!confirm('Substituir os dados atuais pelo backup?'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],...d};persistLocal();render();toast('Backup restaurado.');}catch(e){toast('Arquivo inválido.',true);}};
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!confirm('Substituir os dados atuais pelo backup?'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[],...d};persistLocal();render();toast('Backup restaurado.');}catch(e){toast('Arquivo inválido.',true);}};
   r.readAsText(f);
 }
-function wipeLocal(){if(!confirm('Apagar todos os dados salvos neste aparelho? Isso não pode ser desfeito.'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[]};persistLocal();seedProcsIfEmpty().then(()=>{render();toast('Dados apagados.');});}
+function wipeLocal(){if(!confirm('Apagar todos os dados salvos neste aparelho? Isso não pode ser desfeito.'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[]};persistLocal();seedProcsIfEmpty().then(()=>{render();toast('Dados apagados.');});}
 async function seedDemo(){
   if(!confirm('Adicionar pacientes, agenda e lançamentos de exemplo?'))return;
   const mm=today().slice(5,7);
