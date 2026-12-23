@@ -291,6 +291,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--moss);box-shadow:0 0 
 .evo{cursor:pointer}
 .evo-sub{margin:8px 0 0;font-size:14px}
 
+.chk{display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:600;font-size:14px}
+.chk input{width:20px;height:20px;padding:0;accent-color:var(--moss)}
+
 /* impressão */
 #printdoc{display:none}
 @media print{
@@ -350,7 +353,7 @@ const SUPABASE_URL = "https://hphqdfupgynomgzzyorl.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_IFZiGY6TDQfAaGPD0xgltA_S6bCOHZg";
 
 /* ---------- utilidades ---------- */
-const T = {patients:'gestor_patients',plans:'gestor_plan_items',budgets:'gestor_budgets',tx:'gestor_transactions',appts:'gestor_appointments',procs:'gestor_procedures',attachments:'gestor_attachments',evolutions:'gestor_evolutions'};
+const T = {patients:'gestor_patients',plans:'gestor_plan_items',budgets:'gestor_budgets',tx:'gestor_transactions',appts:'gestor_appointments',procs:'gestor_procedures',attachments:'gestor_attachments',evolutions:'gestor_evolutions',stock:'gestor_stock_items',stockmoves:'gestor_stock_moves'};
 const BUCKET='clinica-arquivos';
 const LS='gestor_odonto_v1', LSC='gestor_odonto_clinic';
 const $=s=>document.querySelector(s);
@@ -403,7 +406,8 @@ const IC={
   send:'<path d="M12 15V3M8 7l4-4 4 4M5 14v6h14v-6"/>',
   camera:'<path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.6"/>',
   image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 3.5 3.5L17 12l3 3"/>',
-  x:'<path d="M6 6l12 12M18 6L6 18"/>'
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  box:'<path d="M3 7.5 12 3l9 4.5v9L12 21 3 16.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>'
 };
 const ic=(n,s=20)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
 let tt;function toast(m,err){const t=$('#toast');t.textContent=m;t.className='show'+(err?' err':'');clearTimeout(tt);tt=setTimeout(()=>{t.className='';},2800);}
@@ -457,7 +461,7 @@ async function removeFromBucket(path){if(!path)return;try{await sb.storage.from(
 
 /* ---------- estado e dados ---------- */
 let sb=null,LOCAL=true,user=null,CLINIC={};
-let S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[]};
+let S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[],stock:[],stockmoves:[]};
 const V={screen:'home',pid:null,ptab:'dados',q:'',tool:'carie',dec:false,month:today().slice(0,7),ftype:'todas',agendaDate:today(),aview:'month',bfilter:'todos',period:6,bud:null,bfrom:'list',txType:'entrada'};
 const DEF_PROCS=[['Consulta / avaliação',150],['Profilaxia (limpeza)',180],['Restauração de resina - 1 face',200],['Restauração de resina - 2 faces',280],['Restauração de resina - 3 faces',350],['Tratamento de canal (endodontia)',900],['Extração simples',250],['Extração de siso',500],['Coroa protética',1500],['Implante unitário',3500],['Clareamento dental',900],['Faceta de resina',600],['Raspagem periodontal (por sextante)',150],['Aplicação de flúor',80],['Selante',90],['Instalação de aparelho ortodôntico',1200],['Manutenção ortodôntica',180],['Alinhadores ortodônticos (plano)',8000],['Radiografia periapical',40],['Radiografia panorâmica',120]];
 
@@ -497,6 +501,7 @@ async function del(kind,id){
     S.attachments=S.attachments.filter(a=>a.patient_id!==id);S.evolutions=(S.evolutions||[]).filter(e=>e.patient_id!==id);
   }
   if(kind==='budgets')S.tx.forEach(x=>{if(x.budget_id===id)x.budget_id=null;});
+  if(kind==='stock')S.stockmoves=S.stockmoves.filter(m=>m.item_id!==id);
   S[kind]=S[kind].filter(x=>x.id!==id);
   if(LOCAL)persistLocal();
   else{
@@ -519,7 +524,7 @@ function band(home,on){
   const top=`<div class="topbar"><div class="brand" onclick="nav('home')">${ic('tooth',30)}<div><b>Odonto</b><small>${esc(CLINIC.name||'Gestão clínica')}</small></div></div>
   <nav class="pills">${NAVIT.map(([k,l])=>`<button class="${on===k?'on':''}" onclick="nav('${k}')">${l}</button>`).join('')}
    <div class="dd"><button class="${on==='more'?'on':''}" onclick="toggleDd(event)">Gestão ${ic('chevd',14)}</button><div class="pop">
-    <button onclick="nav('budgets')">Orçamentos</button><button onclick="nav('reports')">Relatórios</button><button onclick="nav('procs')">Tabela de procedimentos</button><button onclick="clinicForm()">Dados da clínica</button><button onclick="nav('more')">Backup e conta</button></div></div></nav>
+    <button onclick="nav('budgets')">Orçamentos</button><button onclick="nav('stock')">Estoque</button><button onclick="nav('reports')">Relatórios</button><button onclick="nav('procs')">Tabela de procedimentos</button><button onclick="clinicForm()">Dados da clínica</button><button onclick="nav('more')">Backup e conta</button></div></div></nav>
   <button class="cta" onclick="apptForm()">Agendar <span class="ar">${ic('arrow',16)}</span></button></div>`;
   if(!home)return `<header class="band mini">${top}</header>`;
   HERO_ART=HERO_ART||gardenArt(11,true)+photo('capa.png','72% 30%',true);
@@ -533,7 +538,7 @@ function band(home,on){
 }
 function render(){
   if(!LOCAL&&!user)return renderAuth();
-  const map={home:scrHome,patients:scrPatients,patient:scrPatient,agenda:scrAgenda,fin:scrFin,more:scrMore,budgets:scrBudgets,budget:scrBudget,reports:scrReports,procs:scrProcs};
+  const map={home:scrHome,patients:scrPatients,patient:scrPatient,agenda:scrAgenda,fin:scrFin,more:scrMore,budgets:scrBudgets,budget:scrBudget,reports:scrReports,procs:scrProcs,stock:scrStock};
   const body=(map[V.screen]||scrHome)();
   const on={home:'home',patients:'patients',patient:'patients',agenda:'agenda',fin:'fin'}[V.screen]||'more';
   const banner=LOCAL?'<div class="banner">Modo local: os dados ficam só neste aparelho. Para sincronizar na nuvem, preencha SUPABASE_URL e SUPABASE_ANON_KEY no início do arquivo.</div>':'';
@@ -573,7 +578,7 @@ async function doAuth(mode){
   }
 }
 async function afterLogin(){loadClinic();await loadRemote();await seedProcsIfEmpty();V.screen='home';render();}
-async function doLogout(){if(!confirm('Sair da conta?'))return;await sb.auth.signOut();user=null;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[]};render();}
+async function doLogout(){if(!confirm('Sair da conta?'))return;await sb.auth.signOut();user=null;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[],stock:[],stockmoves:[]};render();}
 
 /* ---------- início ---------- */
 function scrHome(){
@@ -585,6 +590,7 @@ function scrHome(){
   const pend=S.budgets.filter(b=>b.status==='pendente');
   const bd=S.patients.filter(p=>p.birth&&p.birth.slice(5,7)===m.slice(5,7)).sort((a,b)=>a.birth.slice(8)-b.birth.slice(8));
   const dt=new Date();
+  const stk=S.stock.filter(i=>stockFlags(i).length);
   const rows=hoje.slice(0,3).map(a=>`<div class="glass" onclick="apptForm('${a.id}')"><span class="gt">${esc(a.time||'—')}</span><div class="sp"><div class="gn">${esc(pname(a.patient_id))}</div><div class="gs">${esc(a.proc||'Consulta')}</div></div></div>`).join('');
   const week=Array.from({length:7},(_,i)=>apptsOn(addDays(t,i)).length).reduce((a,b)=>a+b,0);
   const atalhos=[
@@ -607,7 +613,8 @@ function scrHome(){
     </div></div></div>
   <div class="sec" style="margin-top:44px"><div><p class="lab">Atalhos (6)</p><h2 class="h2" style="margin:0">Ações rápidas do dia a dia</h2></div><p class="sechint">Cadastre, orce, lance e acompanhe sem sair da tela inicial.</p></div>
   <div class="tiles">${atalhos.map(([t1,sub,c,img,pos,seed])=>`<div class="tcard" onclick="${c}"><div class="tile photo">${gardenArt(seed)}${photo(img,pos)}${BRK}</div><div class="tcap"><div class="sp"><b>${t1}</b><small>${sub}</small></div><span class="rb">${ic('arrow',16)}</span></div></div>`).join('')}</div>
-  ${(pend.length||bd.length)?`<div class="cols">${pend.length?`<div class="card"><div class="row mb"><h3 class="sp">Orçamentos aguardando resposta</h3><button class="btn ghost sm" onclick="nav('budgets',{bfilter:'pendente'})">Ver todos</button></div>${lst(pend.slice(0,4).map(budgetRow).join(''))}</div>`:''}
+  ${(pend.length||bd.length||stk.length)?`<div class="cols">${pend.length?`<div class="card"><div class="row mb"><h3 class="sp">Orçamentos aguardando resposta</h3><button class="btn ghost sm" onclick="nav('budgets',{bfilter:'pendente'})">Ver todos</button></div>${lst(pend.slice(0,4).map(budgetRow).join(''))}</div>`:''}
+   ${stk.length?`<div class="card"><div class="row mb"><h3 class="sp">Estoque em alerta</h3><button class="btn ghost sm" onclick="nav('stock',{sfilter:'baixo'})">Ver estoque</button></div>${lst(stk.slice(0,4).map(stockRow).join(''))}</div>`:''}
    ${bd.length?`<div class="card"><h3 class="mb">Aniversariantes de ${mo.toLowerCase()}</h3>${lst(bd.slice(0,5).map(p=>item({av:p.birth.slice(8,10),t:esc(p.name),s:esc(p.phone||''),r:'',click:`openPatient('${p.id}')`})).join(''))}</div>`:''}</div>`:''}`;
 }
 
@@ -1183,12 +1190,136 @@ function exportCsv(){
   download(`financeiro-${start}-a-${end}.csv`,csv,'text/csv;charset=utf-8');
 }
 
+/* ---------- estoque ---------- */
+const STK_CATS=['Resinas e adesivos','Anestésicos','Descartáveis','Instrumental','Higiene e limpeza','Moldagem','Endodontia','Cirurgia','Ortodontia','Outros'];
+const STK_UNITS=['un','caixa','pacote','par','ml','g','seringa','tubete','frasco'];
+const fmtQty=v=>Number(v||0).toLocaleString('pt-BR',{maximumFractionDigits:3});
+const daysTo=d=>Math.round((new Date(d+'T00:00:00')-new Date(today()+'T00:00:00'))/86400000);
+function stockFlags(i){
+  const f=[],q=Number(i.qty)||0,m=Number(i.min_qty)||0;
+  if(i.expiry){const d=daysTo(i.expiry);if(d<0)f.push('vencido');else if(d<=60)f.push('vencendo');}
+  if(q<=0)f.push('zerado');else if(m>0&&q<=m)f.push('baixo');
+  return f;
+}
+function stockTag(i){
+  const f=stockFlags(i);
+  if(f.includes('vencido'))return '<span class="tag rose">Vencido</span>';
+  if(f.includes('zerado'))return '<span class="tag rose">Sem estoque</span>';
+  if(f.includes('baixo'))return '<span class="tag warn">Estoque baixo</span>';
+  if(f.includes('vencendo'))return `<span class="tag warn">Vence em ${daysTo(i.expiry)} d</span>`;
+  return '';
+}
+function stockRow(i){
+  return item({av:ic('box',20),t:esc(i.name),s:esc((i.category||'Sem categoria')+(i.supplier?' · '+i.supplier:'')),r:`<span>${fmtQty(i.qty)} ${esc(i.unit||'un')}</span>${stockTag(i)}`,click:`stockModal('${i.id}')`});
+}
+function stockList(){
+  const q=(V.sq||'').trim().toLowerCase(),fl=V.sfilter||'todos';
+  let l=S.stock.filter(i=>!q||i.name.toLowerCase().includes(q)||String(i.category||'').toLowerCase().includes(q));
+  if(fl==='baixo')l=l.filter(i=>stockFlags(i).some(f=>f==='baixo'||f==='zerado'));
+  else if(fl==='vencendo')l=l.filter(i=>stockFlags(i).some(f=>f==='vencido'||f==='vencendo'));
+  l.sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
+  if(!l.length)return empty(S.stock.length?'Nenhum item neste filtro.':'Nenhum item no estoque ainda. Toque em “Novo item” para cadastrar o primeiro.');
+  return l.map(stockRow).join('');
+}
+function scrStock(){
+  const all=S.stock,total=all.reduce((s,i)=>s+(Number(i.qty)||0)*(Number(i.cost)||0),0);
+  const nb=all.filter(i=>stockFlags(i).some(f=>f==='baixo'||f==='zerado')).length,nv=all.filter(i=>stockFlags(i).some(f=>f==='vencido'||f==='vencendo')).length;
+  const fl=[['todos','Todos'],['baixo','Estoque baixo'],['vencendo','Vencendo / vencidos']];
+  return head('Estoque',"nav('more')",`<button class="btn" onclick="stockForm()">${ic('plus',16)} Novo item</button><button class="btn ghost" onclick="shoppingList()">Lista de compras</button>`)+
+  `<div class="grid4"><div class="card sage stat"><span>Itens cadastrados</span><b>${all.length}</b></div><div class="card stat"><span>Valor em estoque</span><b>${money(total)}</b></div>
+  <div class="card stat"><span>Estoque baixo</span><b class="${nb?'neg':''}">${nb}</b></div><div class="card stat"><span>Vencendo (60 dias)</span><b class="${nv?'neg':''}">${nv}</b></div></div>
+  <div class="chips mt">${fl.map(([k,t])=>`<button class="chip ${(V.sfilter||'todos')===k?'on':''}" onclick="V.sfilter='${k}';render()">${t}</button>`).join('')}</div>
+  <div class="search">${ic('search',18)}<input placeholder="Buscar item ou categoria" value="${esc(V.sq||'')}" oninput="V.sq=this.value;$('#slist').innerHTML=stockList()"></div>
+  <div id="slist" class="list">${stockList()}</div>`;
+}
+function stockModal(id){
+  const i=S.stock.find(x=>x.id===id);if(!i)return;
+  const lab={entrada:'Entrada',saida:'Saída',ajuste:'Ajuste'};
+  const mv=S.stockmoves.filter(m=>m.item_id===id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created_at||'').localeCompare(a.created_at||'')).slice(0,6);
+  modal(`<h2>${esc(i.name)}</h2><p class="muted" style="margin:0 0 6px">${esc(i.category||'Sem categoria')}</p>${stockTag(i)}
+  <div class="card mt" style="padding:6px 16px">
+   <div class="kv"><span>Quantidade</span><b>${fmtQty(i.qty)} ${esc(i.unit||'un')}</b></div>
+   <div class="kv"><span>Estoque mínimo</span><b>${fmtQty(i.min_qty)} ${esc(i.unit||'un')}</b></div>
+   <div class="kv"><span>Custo unitário</span><b>${money(i.cost)}</b></div>
+   <div class="kv"><span>Valor em estoque</span><b>${money((Number(i.qty)||0)*(Number(i.cost)||0))}</b></div>
+   <div class="kv"><span>Validade</span><b>${i.expiry?fdate(i.expiry):'—'}</b></div>
+   <div class="kv"><span>Fornecedor</span><b>${esc(i.supplier||'—')}</b></div>
+   ${i.notes?`<div class="kv"><span>Observações</span><b>${esc(i.notes)}</b></div>`:''}</div>
+  <div class="actions"><button class="btn moss" onclick="moveForm('${id}','entrada')">+ Entrada</button><button class="btn" onclick="moveForm('${id}','saida')">− Saída</button></div>
+  <div class="actions" style="margin-top:10px"><button class="btn ghost" onclick="moveForm('${id}','ajuste')">Ajustar contagem</button><button class="btn ghost" onclick="stockForm('${id}')">Editar</button></div>
+  <h3 class="mt">Últimas movimentações</h3>
+  ${mv.length?mv.map(m=>`<div class="kv"><span>${fdate(m.date)} · ${lab[m.type]||m.type}${m.note?' · '+esc(m.note):''}</span><b class="${m.qty>=0?'pos':'neg'}">${m.qty>0?'+':''}${fmtQty(m.qty)}</b></div>`).join(''):'<p class="muted" style="margin:6px 0 0">Sem movimentações.</p>'}
+  <div class="actions"><button class="btn danger" onclick="delItem('stock','${id}')">Excluir item</button><button class="btn line" onclick="closeModal()">Fechar</button></div>`);
+}
+function stockForm(id){
+  const i=S.stock.find(x=>x.id===id)||{unit:'un',qty:'',min_qty:''};
+  modal(`<h2>${id?'Editar item':'Novo item'}</h2>
+  <label class="f">Nome do item</label><input id="f_sname" value="${esc(i.name)}" autocomplete="off" placeholder="Ex.: Resina composta A2">
+  <div class="grid2"><div><label class="f">Categoria</label><input id="f_scat" list="dl_scat" value="${esc(i.category)}" autocomplete="off"><datalist id="dl_scat">${STK_CATS.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
+  <div><label class="f">Unidade</label><select id="f_sunit">${opts(STK_UNITS,i.unit||'un')}</select></div></div>
+  <div class="grid2">${id?'':`<div><label class="f">Quantidade atual</label><input id="f_sqty" type="number" step="any" min="0" inputmode="decimal" value="${i.qty}"></div>`}<div><label class="f">Estoque mínimo (alerta)</label><input id="f_smin" type="number" step="any" min="0" inputmode="decimal" value="${i.min_qty==null?'':i.min_qty}"></div></div>
+  <div class="grid2"><div><label class="f">Custo unitário (R$)</label><input id="f_scost" type="number" step="0.01" min="0" inputmode="decimal" value="${i.cost==null?'':i.cost}"></div><div><label class="f">Validade</label><input id="f_sexp" type="date" value="${esc(i.expiry)}"></div></div>
+  <label class="f">Fornecedor</label><input id="f_ssup" value="${esc(i.supplier)}">
+  <label class="f">Observações</label><textarea id="f_snotes" rows="2">${esc(i.notes)}</textarea>
+  ${id?'<p class="hint">Para mudar a quantidade, use Entrada, Saída ou Ajustar contagem, assim fica registrado no histórico.</p>':''}
+  <div class="actions"><button class="btn line" onclick="${id?`stockModal('${id}')`:'closeModal()'}">Cancelar</button><button class="btn" onclick="saveStock('${id||''}')">Salvar item</button></div>`);
+}
+async function saveStock(id){
+  const name=val('sname').trim();if(!name)return toast('Informe o nome do item.',true);
+  const old=S.stock.find(x=>x.id===id)||{};
+  const qty=id?(Number(old.qty)||0):num('sqty'),cost=num('scost');
+  const row=await save('stock',{...old,id:id||undefined,name,category:val('scat').trim(),unit:val('sunit')||'un',qty,min_qty:num('smin'),cost,supplier:val('ssup').trim(),expiry:val('sexp'),notes:val('snotes').trim()});
+  if(!id&&qty>0)await save('stockmoves',{item_id:row.id,type:'entrada',qty,unit_cost:cost>0?cost:null,date:today(),note:'Saldo inicial'});
+  closeModal();render();toast('Item salvo.');
+}
+function moveForm(id,type){
+  const i=S.stock.find(x=>x.id===id);if(!i)return;
+  const ttl={entrada:'Entrada de estoque',saida:'Saída de estoque',ajuste:'Ajustar contagem'};
+  const ph={entrada:'Ex.: nota fiscal, fornecedor',saida:'Ex.: uso em restauração, descarte',ajuste:'Ex.: inventário do mês'};
+  modal(`<h2>${ttl[type]}</h2><p class="muted" style="margin:0">${esc(i.name)} · atual: ${fmtQty(i.qty)} ${esc(i.unit||'un')}</p>
+  <div class="grid2"><div><label class="f">${type==='ajuste'?'Contagem real':'Quantidade'}</label><input id="f_mqty" type="number" step="any" min="0" inputmode="decimal"></div><div><label class="f">Data</label><input id="f_mdate" type="date" value="${today()}"></div></div>
+  ${type==='entrada'?`<div class="grid2"><div><label class="f">Custo unitário (R$)</label><input id="f_mcost" type="number" step="0.01" min="0" inputmode="decimal" value="${i.cost||''}"></div><div><label class="f">Nova validade (opcional)</label><input id="f_mexp" type="date"></div></div>
+  <label class="chk"><input type="checkbox" id="f_mfin" checked> Lançar a compra como despesa no financeiro</label>`:''}
+  <label class="f">Observação</label><input id="f_mnote" placeholder="${ph[type]}">
+  <div class="actions"><button class="btn line" onclick="stockModal('${id}')">Voltar</button><button class="btn" onclick="saveMove('${id}','${type}')">Registrar</button></div>`);
+}
+async function saveMove(id,type){
+  const it=S.stock.find(x=>x.id===id);if(!it)return;
+  const raw=val('mqty'),q=num('mqty'),cur=Number(it.qty)||0;
+  if(type==='ajuste'){if(raw==='')return toast('Informe a contagem real.',true);}
+  else if(q<=0)return toast('Informe uma quantidade maior que zero.',true);
+  let delta,newQty;
+  if(type==='entrada'){delta=q;newQty=cur+q;}
+  else if(type==='saida'){if(q>cur&&!confirm('A saída é maior que o estoque atual ('+fmtQty(cur)+'). Registrar mesmo assim?'))return;delta=-q;newQty=cur-q;}
+  else{newQty=q;delta=q-cur;}
+  newQty=+newQty.toFixed(3);delta=+delta.toFixed(3);
+  const date=val('mdate')||today(),cost=type==='entrada'?num('mcost'):0,exp=type==='entrada'?val('mexp'):'';
+  const chk=document.getElementById('f_mfin'),fin=type==='entrada'&&chk&&chk.checked;
+  await save('stockmoves',{item_id:id,type,qty:delta,unit_cost:cost>0?cost:null,date,note:val('mnote').trim()});
+  await save('stock',{...it,qty:newQty,cost:cost>0?cost:it.cost,expiry:exp||it.expiry});
+  if(fin&&cost>0)await save('tx',{type:'despesa',description:'Compra de estoque – '+it.name,category:'Material',value:+(cost*q).toFixed(2),date,status:'pago',patient_id:null,budget_id:null});
+  closeModal();render();toast(type==='entrada'?'Entrada registrada.':type==='saida'?'Saída registrada.':'Contagem ajustada.');
+}
+function shoppingList(){
+  const l=S.stock.filter(i=>stockFlags(i).some(f=>f==='baixo'||f==='zerado')).map(i=>({i,need:Math.max(1,Math.ceil((Number(i.min_qty)||0)*2-(Number(i.qty)||0)))})).sort((a,b)=>a.i.name.localeCompare(b.i.name,'pt-BR'));
+  const text='Lista de compras'+(CLINIC.name?' – '+CLINIC.name:'')+' ('+fdate(today())+')\n'+l.map(x=>'• '+x.i.name+': '+fmtQty(x.need)+' '+(x.i.unit||'un')+(x.i.supplier?' ('+x.i.supplier+')':'')).join('\n');
+  V.shop=text;
+  modal(`<h2>Lista de compras</h2><p class="muted" style="margin:0 0 8px">Itens no mínimo ou abaixo. A quantidade sugerida repõe até o dobro do estoque mínimo.</p>
+  ${l.length?l.map(x=>`<div class="kv"><span>${esc(x.i.name)}${x.i.supplier?' <small>· '+esc(x.i.supplier)+'</small>':''}</span><b>${fmtQty(x.need)} ${esc(x.i.unit||'un')}</b></div>`).join(''):empty('Nada para repor agora. Todos os itens estão acima do mínimo.')}
+  <div class="actions"><button class="btn line" onclick="closeModal()">Fechar</button>${l.length?`<button class="btn ghost" onclick="copyShop()">Copiar</button><a class="btn" href="${waLink('',text)}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`);
+}
+function copyShop(){
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(V.shop).then(()=>toast('Lista copiada.'),()=>toast('Não foi possível copiar.',true));
+  else toast('Use o botão do WhatsApp para enviar a lista.',true);
+}
+
 /* ---------- gestão: mais, clínica, procedimentos ---------- */
 function scrMore(){
   const m=(icon,t,s,click)=>`<button class="menu" onclick="${click}"><span class="mi">${ic(icon,22)}</span><span class="sp"><b>${t}</b><small>${s}</small></span>${ic('chev',18)}</button>`;
   const pend=S.budgets.filter(b=>b.status==='pendente').length;
   return head('Gestão')+lst(
   m('file','Orçamentos',pend?pend+' aguardando resposta':'Todos os orçamentos',"nav('budgets')")+
+  m('box','Estoque',(S.stock.filter(i=>stockFlags(i).length).length||'Nenhum')+' item(ns) em alerta',"nav('stock')")+
   m('chart','Relatórios','Fluxo de caixa, categorias, orçamentos',"nav('reports')")+
   m('tooth','Tabela de procedimentos',S.procs.length+' procedimentos com valores',"nav('procs')")+
   m('gear','Dados da clínica',esc(CLINIC.name||'Nome, responsável, CRO e telefone'),'clinicForm()')+
@@ -1227,10 +1358,10 @@ async function saveProc(id){
 }
 function importBackup(inp){
   const f=inp.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);if(!confirm('Substituir os dados atuais pelo backup?'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[],...d};persistLocal();render();toast('Backup restaurado.');}catch(e){toast('Arquivo inválido.',true);}};
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!confirm('Substituir os dados atuais pelo backup?'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[],stock:[],stockmoves:[],...d};persistLocal();render();toast('Backup restaurado.');}catch(e){toast('Arquivo inválido.',true);}};
   r.readAsText(f);
 }
-function wipeLocal(){if(!confirm('Apagar todos os dados salvos neste aparelho? Isso não pode ser desfeito.'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[]};persistLocal();seedProcsIfEmpty().then(()=>{render();toast('Dados apagados.');});}
+function wipeLocal(){if(!confirm('Apagar todos os dados salvos neste aparelho? Isso não pode ser desfeito.'))return;S={patients:[],plans:[],budgets:[],tx:[],appts:[],procs:[],attachments:[],evolutions:[],stock:[],stockmoves:[]};persistLocal();seedProcsIfEmpty().then(()=>{render();toast('Dados apagados.');});}
 async function seedDemo(){
   if(!confirm('Adicionar pacientes, agenda e lançamentos de exemplo?'))return;
   const mm=today().slice(5,7);
